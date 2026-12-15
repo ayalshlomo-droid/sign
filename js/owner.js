@@ -241,6 +241,7 @@
         '<div class="acts">' +
         (a.status === 'signed' ? '<a href="' + esc(a.signedUrl) + '" target="_blank" rel="noopener">Open signed PDF</a>' : '') +
         (a.status === 'sent' ? '<button data-a="copy">Copy link</button><a href="' + esc(smsHref(a)) + '">Text again</a>' + (a.email ? '<button data-a="email">Email again</button>' : '') + '<button data-a="off">Turn off link</button>' : '') +
+        '<button data-a="del" class="del">Delete</button>' +
         '</div></div><span class="chip ' + st[0] + '">' + esc(st[1]) + '</span>';
       box.appendChild(el);
       el.querySelectorAll('[data-a]').forEach((b) => {
@@ -248,6 +249,17 @@
           const act = b.dataset.a;
           if (act === 'copy') return copy(a.link);
           if (act === 'email') return emailIt(a, () => showSent());
+          if (act === 'del') {
+            if (!window.confirm(deleteText(a))) return;
+            const done = busy('Deleting…');
+            try {
+              const r = await S.api({ action: 'deleteAgreement', pin: pin, id: a.id });
+              done();
+              if (!r.ok) { if (r.error === 'bad_pin') return logout(); toast(r.message || 'Could not delete'); return; }
+              toast(a.customer + ' was deleted');
+            } catch (e) { done(); toast('No connection — nothing was deleted'); return; }
+            return showSent();
+          }
           if (act === 'off') {
             if (!confirmOff(a)) return;
             const done = busy('Turning off…');
@@ -257,6 +269,14 @@
         };
       });
     });
+  }
+
+  function deleteText(a) {
+    return 'Delete ' + a.customer + '’s agreement?\n\n' +
+      (a.status === 'signed' ? 'This one is SIGNED. ' : '') +
+      'The PDF' + (a.status === 'signed' ? 's (original and signed)' : '') + ' will be moved to Google Drive’s Trash (atticsafe@gmail.com). You can restore them from the Trash for 30 days.' +
+      (a.status === 'sent' ? '\n\nThe signing link will stop working.' : '') +
+      (a.status === 'signed' ? '\n\nThe signed copy that was emailed to office@atticsafe.com stays in that inbox.' : '');
   }
 
   function confirmOff(a) {
