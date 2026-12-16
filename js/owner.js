@@ -90,6 +90,7 @@
     job.cname = job.cname || savedName;
     $('#view').innerHTML =
       '<div class="card"><h2><span class="n">1</span>' + esc(job.fileName) + '</h2><p class="note" style="margin:0">' + job.pages.length + ' pages · <a href="#" id="other">choose another file</a></p></div>' +
+      brokenTextWarning() +
       '<div class="card"><h2><span class="n">2</span>Customer</h2>' +
       '<label class="fld">Customer name<input id="cname" value="' + esc(info.customer) + '" autocomplete="off"></label>' +
       '<div class="grid2"><label class="fld">Email (for his copy)<input id="cemail" type="email" value="' + esc(info.email) + '" autocomplete="off"></label>' +
@@ -127,6 +128,26 @@
     };
     $('#create').onclick = create;
     await drawThumbs();
+  }
+
+  /* An emoji (🐭 ✅ …) in the program that made the PDF turns into junk like "Ø=Ü", and some phones
+     then show that whole line with big gaps between the letters and the end cut off. */
+  function brokenTextWarning() {
+    const bad = [];
+    job.pages.forEach((pg, i) => {
+      const rows = {};
+      pg.items.forEach((t) => { const k = Math.round(t.y); (rows[k] = rows[k] || []).push(t); });
+      Object.keys(rows).forEach((k) => {
+        const line = rows[k].sort((a, b) => a.x - b.x).map((t) => t.str).join(' ');
+        if (/Ø[<=>?]|þÿ|[\u0000-\u0008\uFFFD]/.test(line)) bad.push({ page: i + 1, line: line });
+      });
+    });
+    if (!bad.length) return '';
+    return '<div class="card" style="border:2px solid #f0b429"><h2>⚠ Check the PDF first</h2>' +
+      '<p class="note" style="margin:0 0 8px;color:#6b4e00">This PDF has a character that didn’t print correctly, usually an <b>emoji</b> (like 🐭 ✅ 👍) in the text. ' +
+      'On some phones that line shows big gaps between the letters and the end is cut off:</p>' +
+      bad.slice(0, 3).map((b) => '<div class="linkbox" style="font-weight:400;font-size:14px;margin:6px 0">Page ' + b.page + ': ' + esc(b.line.length > 140 ? '…' + b.line.slice(-140) : b.line) + '</div>').join('') +
+      '<p class="note" style="margin:8px 0 0">Best: remove the emoji in the program that made the PDF and upload the new PDF. You can still send this one.</p></div>';
   }
 
   async function drawThumbs() {
