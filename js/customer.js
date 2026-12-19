@@ -43,8 +43,53 @@
   function showSigned(res) {
     const bytes = S.b64ToBytes(res.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    stateBox('✅', 'Already signed', '<p>This agreement was signed by <b>' + esc(res.signedName || res.customer) + '</b> on ' + esc(fmt(res.signedAt)) + '.</p>',
-      '<p style="margin-top:22px"><a class="btn btn-green" href="' + url + '" download="' + esc(res.customer + ' - ' + res.title + ' (signed).pdf') + '">Download signed copy</a></p>');
+    showDone({ title: res.title, customer: res.customer, url: url,
+      note: 'Signed by <b>' + esc(res.signedName || res.customer) + '</b> on ' + esc(fmt(res.signedAt)) + '.' });
+  }
+
+  // The confirmation page: "Thank you! Your … has been successfully submitted." and, when something is due, Pay Now.
+  function showDone(o) {
+    const title = o.title || 'Agreement';
+    window.scrollTo(0, 0);
+    stateBox('✅', 'Thank you!', '<p class="lead">Your <b>' + esc(title) + '</b> has been successfully submitted.</p>',
+      (preview ? '' : '<div class="paybox wait" id="paybox"><div class="spinner sm"></div><span>Getting your payment link…</span></div>') +
+      (o.note ? '<p class="small-note">' + o.note + '</p>' : '') +
+      '<p style="margin-top:18px"><a class="btn btn-ghost" href="' + o.url + '" download="' + esc(o.customer + ' - ' + title + ' (signed).pdf') + '">Download your copy</a></p>' +
+      '<p style="margin-top:14px"><a href="https://www.atticsafe.com">atticsafe.com</a></p>');
+    if (!preview) loadPay();
+  }
+
+  async function loadPay() {
+    const box = $('#paybox'); if (!box) return;
+    const C = window.SIGN_CONFIG || {};
+    if (!C.CRM_API_URL) { box.remove(); return; }
+    let r = null;
+    for (let i = 0; i < 2 && !r; i++) {
+      try {
+        const body = { action: 'payForSign', sid: token };
+        if (C.PAY_BASE) body.payBase = C.PAY_BASE;
+        const res = await fetch(C.CRM_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+        r = await res.json();
+      } catch (e) { r = null; }
+    }
+    if (!document.body.contains(box)) return;
+    box.classList.remove('wait');
+    if (!r || !r.ok) {
+      box.innerHTML = '<p>We couldn\'t load the payment link.</p><button type="button" class="btn btn-ghost" id="payretry">Try again</button>';
+      $('#payretry').onclick = () => { box.className = 'paybox wait'; box.innerHTML = '<div class="spinner sm"></div><span>Getting your payment link…</span>'; loadPay(); };
+      return;
+    }
+    if (!(r.due > 0)) {
+      if (r.paid) { box.classList.add('ok'); box.innerHTML = '✓ ' + (r.kind === 'balance' ? 'Paid in full' : 'Your deposit is paid') + '. Thank you!'; }
+      else box.remove();
+      return;
+    }
+    const usd = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    const main = r.card || r.page;
+    box.innerHTML = '<div class="pb-what">' + esc(r.what) + '</div><div class="pb-amt">' + esc(usd(r.due)) + '</div>' +
+      '<a class="btn btn-pay btn-block" id="paynow" href="' + esc(main) + '">Pay Now</a>' +
+      (r.card ? '<a class="pb-alt" id="payalt" href="' + esc(r.page) + '">Zelle or check — no card fee</a>' : '<div class="pb-sub">Card, Zelle or check</div>') +
+      (r.test ? '<div class="pb-test">Test mode — no real money is charged</div>' : '');
   }
 
   async function build() {
@@ -224,12 +269,8 @@
         throw new Error(res.message || res.error);
       }
       const url = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
-      const first = String(st.name || rec.customer).split(' ')[0];
-      window.scrollTo(0, 0);
-      stateBox('✅', 'Thank you, ' + esc(first) + '!', '<p>Your agreement is signed and was sent to Attic Safe.</p>' +
-        (res.emailedCustomer ? '<p>A copy was emailed to <b>' + esc(res.email) + '</b>.</p>' : ''),
-        '<p style="margin-top:22px"><a class="btn btn-green" href="' + url + '" download="' + esc(rec.customer + ' - ' + (rec.title || 'Agreement') + ' (signed).pdf') + '">Download your copy</a></p>' +
-        '<p style="margin-top:18px"><a href="https://www.atticsafe.com">atticsafe.com</a></p>');
+      showDone({ title: rec.title, customer: rec.customer, url: url,
+        note: res.emailedCustomer ? 'A copy was emailed to <b>' + esc(res.email) + '</b>.' : '' });
     } catch (e) {
       busy.remove();
       toast('Something went wrong. Please try again.');
