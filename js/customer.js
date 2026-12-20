@@ -28,6 +28,7 @@
     try { res = await S.api({ action: 'view', t: token, peek: preview }); }
     catch (e) { stateBox('📶', 'No connection', '<p>We couldn\'t load your agreement. Check your internet and try again.</p>', '<p><button class="btn btn-green" onclick="location.reload()">Try again</button></p>'); return; }
     if (!res.ok) {
+      if (res.error === 'expired') return showExpired(res);
       stateBox('🔒', 'This link is not active', '<p>This signing link was turned off or does not exist. Please contact Attic Safe at <a href="tel:+15127669089">(512) 766-9089</a>.</p>');
       return;
     }
@@ -38,6 +39,26 @@
     fields = rec.fields;
     st.name = rec.customer;
     await build();
+  }
+
+  // The price was good until a date and that date passed (the agreement wasn't signed in time).
+  function showExpired(res) {
+    const d = res.expiresAt ? new Date(res.expiresAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }) : '';
+    stateBox('⏰', 'This offer has expired', '<p class="lead">' + (d ? 'The price in this agreement was good until <b>' + esc(d) + '</b>.' : 'This agreement wasn’t signed in time.') + '</p>' +
+      '<p>We’d be happy to send you a new one. Please call Attic Safe at <a href="tel:+15127669089">(512) 766-9089</a>.</p>');
+  }
+  // Deadlines shown at the top of the agreement: sign by (price) and dates held until.
+  function deadlineHtml(r) {
+    if (!r.expiresAt && !r.holdUntil) return '';
+    const tz = { timeZone: 'America/Chicago' };
+    const day = (t) => new Date(t).toLocaleDateString('en-US', Object.assign({ weekday: 'long', month: 'long', day: 'numeric' }, tz));
+    const when = (t) => new Date(t).toLocaleString('en-US', Object.assign({ weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }, tz));
+    const holdOn = r.holdUntil && Date.now() < r.holdUntil;
+    return '<div class="deadline">' +
+      (r.expiresAt ? '<p><b>Sign by ' + esc(day(r.expiresAt)) + '</b> to lock in this price.</p>' : '') +
+      (r.holdUntil ? (holdOn ? '<p>Your dates are held until <b>' + esc(when(r.holdUntil)) + '</b>. After that we may need to offer them to another customer and find you new dates.</p>'
+        : '<p>The hold on your dates has ended. If they’ve been given to another customer, we’ll find you new dates.</p>') : '') +
+      '</div>';
   }
 
   function showSigned(res) {
@@ -101,7 +122,7 @@
       '<section class="hero"><p class="kicker">' + esc(rec.title || 'Service Agreement') + '</p><h1>' + esc(rec.customer) + '</h1>' +
       (rec.address ? '<p>' + esc(rec.address) + '</p>' : '') +
       '<div class="steps"><span>1. Read</span><span>2. Initial each page</span><span>3. Sign</span></div></section>' +
-      '<div class="wrap"><p class="summary" style="margin:2px 2px 14px">Please read the agreement. Tap the green boxes to initial each page, then sign on the last page.</p>' +
+      '<div class="wrap">' + deadlineHtml(rec) + '<p class="summary" style="margin:2px 2px 14px">Please read the agreement. Tap the green boxes to initial each page, then sign on the last page.</p>' +
       '<div id="pages"></div>' +
       '<section class="finish" id="finish"><h2>Finish &amp; submit</h2>' +
       '<p class="summary" id="fsum"></p>' +
@@ -265,6 +286,7 @@
       busy.remove();
       if (!res.ok) {
         if (res.error === 'already_signed') { location.reload(); return; }
+        if (res.error === 'expired') { showExpired(res); return; }
         if (res.error === 'link_off') { stateBox('🔒', 'This link is not active', '<p>Please contact Attic Safe at <a href="tel:+15127669089">(512) 766-9089</a>.</p>'); return; }
         throw new Error(res.message || res.error);
       }
