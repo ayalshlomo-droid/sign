@@ -282,10 +282,11 @@
         fields: fields.customer, initialsBoxes: fields.initials.filter(Boolean), initials: st.initials,
         sig: st.sig, name: st.name, date: date,
       }], { rows: rows, logo: logo, footer: 'Signed electronically at sign.atticsafe.com · Record ID: ' + rec.id });
-      const res = await S.api({ action: 'submit', t: token, pdf: S.bytesToB64(out), name: st.name, consent: true, device: navigator.userAgent, clientTime: now.toString() }, 120000);
+      const res = await S.api({ action: 'submit', t: token, pdf: S.bytesToB64(out), name: st.name, consent: true, device: navigator.userAgent, clientTime: now.toString(), hash: rec.hash }, 120000);
       busy.remove();
       if (!res.ok) {
         if (res.error === 'already_signed') { location.reload(); return; }
+        if (res.error === 'changed') { alert('Attic Safe just updated this agreement. The page will reload so you can review and sign the latest version.'); location.reload(); return; }
         if (res.error === 'expired') { showExpired(res); return; }
         if (res.error === 'link_off') { stateBox('🔒', 'This link is not active', '<p>Please contact Attic Safe at <a href="tel:+15127669089">(512) 766-9089</a>.</p>'); return; }
         throw new Error(res.message || res.error);
