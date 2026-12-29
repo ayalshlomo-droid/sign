@@ -109,7 +109,7 @@
     const main = r.card || r.page;
     box.innerHTML = '<div class="pb-what">' + esc(r.what) + '</div><div class="pb-amt">' + esc(usd(r.due)) + '</div>' +
       '<a class="btn btn-pay btn-block" id="paynow" href="' + esc(main) + '">Pay Now</a>' +
-      (r.card ? '<a class="pb-alt" id="payalt" href="' + esc(r.page) + '">Zelle or check — no card fee</a>' : '<div class="pb-sub">Card, Zelle or check</div>') +
+      (r.card ? '<a class="pb-alt" id="payalt" href="' + esc(r.page) + '">Or pay by Zelle or check</a>' : '<div class="pb-sub">Card, Zelle or check</div>') +
       (r.test ? '<div class="pb-test">Test mode — no real money is charged</div>' : '');
   }
 
